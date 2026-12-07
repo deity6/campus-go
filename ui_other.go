@@ -20,6 +20,7 @@ type uiOptions struct {
 	Watcher     *watcher.Watcher
 	Store       *state.Store
 	Service     *api.Service
+	App         *uiApp
 	onQuit      func()
 }
 

@@ -281,7 +281,7 @@ var (
 	// 网关在"账号已在线"等情况下返回的不是 JSON，而是这种错误页：
 	//   <html><body>Error code: 205 System Error1(-98)</body></html>
 	// 括号里那个数才是真正的错误码。
-	htmlErrRe = regexp.MustCompile(`Error\s*code://s*(//d+).*?//((-?//d+)//)`)
+	htmlErrRe = regexp.MustCompile(`Error\s*code:\s*(\d+).*?\((-?\d+)\)`)
 )
 
 // GatewayReply 是从网关响应里解析出来的结果。

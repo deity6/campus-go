@@ -1,0 +1,714 @@
+/* ============================================================
+   设备唤醒插件（WakeGuard）独立样式
+   沿用主应用变量与朴素白卡片美学，类名前缀统一为 .wg-
+   ============================================================ */
+
+.nav-sep {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--line-soft);
+}
+
+.wg-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- 顶部状态卡 ---------- */
+.wg-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 24px;
+  margin-bottom: 14px;
+  border-radius: var(--r-lg);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  box-shadow: var(--glow-1);
+  position: relative;
+  overflow: hidden;
+  transition: border-color .24s var(--ease), box-shadow .24s var(--ease);
+}
+
+.wg-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(520px 140px at 6% -15%, rgba(37, 99, 235, .06), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 42%);
+}
+
+.wg-hero.is-safe {
+  border-color: #d7ece4;
+}
+.wg-hero.is-safe::before {
+  background:
+    radial-gradient(520px 140px at 6% -15%, rgba(15, 164, 122, .08), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 42%);
+}
+
+.wg-hero.is-armed {
+  border-color: #eedbb9;
+}
+.wg-hero.is-armed::before {
+  background:
+    radial-gradient(520px 140px at 6% -15%, rgba(217, 131, 36, .08), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 42%);
+}
+
+.wg-hero-main {
+  position: relative;
+  min-width: 0;
+}
+
+.wg-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tx-3);
+  margin-bottom: 6px;
+}
+
+.wg-hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tx-3);
+}
+.wg-hero.is-safe .wg-hero-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+.wg-hero.is-armed .wg-hero-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.wg-hero-title {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -.2px;
+  color: var(--tx-1);
+}
+.wg-hero.is-safe .wg-hero-title { color: #0b7a5b; }
+.wg-hero.is-armed .wg-hero-title { color: #a65c11; }
+
+.wg-hero-desc {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--tx-2);
+  line-height: 1.6;
+  max-width: 500px;
+}
+
+.wg-hero-stats {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.wg-stat {
+  min-width: 82px;
+  padding: 10px 13px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  text-align: center;
+}
+.wg-stat strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tx-1);
+  line-height: 1.25;
+}
+.wg-stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--tx-3);
+}
+
+/* ---------- 异常禁用恢复提示条 ---------- */
+.wg-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+  border: 1px solid #f2ddbe;
+  color: #8c4d0f;
+}
+.wg-alert-text strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.wg-alert-text span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  opacity: .9;
+}
+
+/* ---------- 操作栏 ---------- */
+.wg-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.wg-toolbar-left,
+.wg-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.wg-perm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  color: var(--tx-2);
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+}
+.wg-perm-pill.elevated {
+  color: #0b7a5b;
+  background: var(--ok-soft);
+  border-color: #b8e6d6;
+}
+
+/* ---------- 硬件卡片列表 ---------- */
+.wg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wg-card {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 16px 18px;
+  box-shadow: var(--glow-1);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.wg-card:hover {
+  border-color: #d6deeb;
+}
+
+.wg-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wg-card-id {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wg-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(180deg, #ffffff, #f2f6fc);
+  color: var(--accent);
+}
+.wg-icon.mouse { color: #2563eb; background: linear-gradient(180deg, #f8fbff, #edf3fe); border-color: #dce7fc; }
+.wg-icon.keyboard { color: #0b7a5b; background: linear-gradient(180deg, #f5fcf9, #e7f7f1); border-color: #cbeee0; }
+.wg-icon.touchpad { color: #7c5cff; background: linear-gradient(180deg, #faf8ff, #f1edfe); border-color: #e2dafd; }
+.wg-icon svg { width: 20px; height: 20px; }
+
+.wg-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.wg-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wg-name {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--tx-1);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.wg-raw-name {
+  font-size: 11.5px;
+  color: var(--tx-3);
+}
+
+.wg-rename-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 4px;
+  border-radius: 7px;
+  color: var(--tx-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.wg-rename-btn:hover {
+  background: var(--bg-3);
+  color: var(--tx-1);
+}
+.wg-rename-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wg-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.wg-rename-input {
+  min-width: 180px;
+  max-width: 280px;
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid #9dbcfa;
+  background: #fff;
+  font-size: 13px;
+  color: var(--tx-1);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+}
+
+.wg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+
+.wg-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: var(--bg-2);
+  color: var(--tx-2);
+  border: 1px solid var(--line-soft);
+}
+.wg-tag.usb,
+.wg-tag.bluetooth {
+  color: #1d4ed8;
+  background: #eff5ff;
+  border-color: #dbe8fe;
+}
+.wg-tag.code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--tx-2);
+}
+.wg-tag.warn {
+  color: #a65c11;
+  background: var(--warn-soft);
+  border-color: #f2ddbe;
+}
+
+/* ---------- 卡片右侧操作 ---------- */
+.wg-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* 息屏静音切换按钮：立体微浮雕底座 + 明确悬停上浮与按压反馈 */
+.wg-guard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #d5deeb;
+  background: linear-gradient(180deg, #ffffff, #f6f8fc);
+  color: var(--tx-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 1px 2px rgba(16, 24, 40, .06);
+  transition:
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    transform .1s var(--ease);
+}
+.wg-guard-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #ffffff, #f0f5ff);
+  border-color: #6b9bf4;
+  color: #1d4ed8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 12px -4px rgba(37, 99, 235, .26),
+    0 0 0 3px rgba(37, 99, 235, .08);
+}
+.wg-guard-chip[aria-pressed="true"] {
+  background: linear-gradient(180deg, #eff6ff, #e2eeff);
+  border-color: #93b8fa;
+  color: #1d4ed8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .85),
+    0 1px 3px rgba(37, 99, 235, .16);
+}
+.wg-guard-chip[aria-pressed="true"]:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #e7f0ff, #dceaff);
+  border-color: #3b7bf6;
+  color: #1e40af;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 4px 12px -4px rgba(37, 99, 235, .34),
+    0 0 0 3px rgba(37, 99, 235, .12);
+}
+.wg-guard-chip:active:not(:disabled) {
+  transform: translateY(0) scale(.97);
+}
+.wg-guard-chip:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+.wg-guard-chip:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.wg-guard-chip svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.wg-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.wg-switch-wrap.disabled {
+  cursor: default;
+}
+
+.wg-switch-label {
+  font-size: 11.5px;
+  color: var(--tx-2);
+  white-space: nowrap;
+}
+
+/* 原生语义 <input type="checkbox" switch> 统一自定义外观，兼容 Edge WebView2 */
+input[type="checkbox"].wg-switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  margin: 0;
+  width: 44px;
+  min-width: 44px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 20px;
+  background: #c9d2df;
+  cursor: pointer;
+  transition: background .2s var(--ease), box-shadow .2s var(--ease);
+}
+input[type="checkbox"].wg-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .24);
+  transition: transform .2s var(--ease);
+}
+input[type="checkbox"].wg-switch:hover:not(:disabled) {
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, .11);
+}
+input[type="checkbox"].wg-switch:checked {
+  background: #10b981;
+}
+input[type="checkbox"].wg-switch:checked:hover:not(:disabled) {
+  background: #0ead7c;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, .14);
+}
+input[type="checkbox"].wg-switch:checked::after {
+  transform: translateX(20px);
+}
+input[type="checkbox"].wg-switch:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+input[type="checkbox"].wg-switch:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"].wg-switch {
+    border: 2px solid ButtonText;
+    background: Canvas;
+  }
+  input[type="checkbox"].wg-switch::after {
+    background: ButtonText;
+  }
+  input[type="checkbox"].wg-switch:checked {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  input[type="checkbox"].wg-switch:checked::after {
+    background: HighlightText;
+  }
+}
+
+.wg-unsupported {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  color: var(--tx-3);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  white-space: nowrap;
+}
+
+/* ---------- 底层接口抽屉 ---------- */
+.wg-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.wg-wake-summary {
+  font-size: 11px;
+  color: var(--tx-3);
+}
+
+.wg-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--tx-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.wg-expand-btn:hover {
+  background: var(--bg-2);
+  color: var(--tx-1);
+}
+.wg-expand-btn svg {
+  width: 13px;
+  height: 13px;
+  transition: transform .18s var(--ease);
+}
+.wg-expand-btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.wg-endpoints {
+  margin-top: 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  padding: 4px 10px;
+}
+.wg-endpoints[hidden] {
+  display: none;
+}
+
+.wg-ep-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.wg-ep-row:last-child {
+  border-bottom: none;
+}
+
+.wg-ep-info {
+  min-width: 0;
+  flex: 1;
+}
+.wg-ep-name {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--tx-1);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wg-ep-class {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  color: var(--tx-3);
+}
+.wg-ep-id {
+  margin-top: 2px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: var(--tx-3);
+  word-break: break-all;
+}
+
+/* ---------- 息屏护卫原生 <dialog> ---------- */
+dialog.wg-dialog {
+  margin: auto;
+  width: min(460px, calc(100vw - 48px));
+  padding: 24px 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg-1);
+  color: var(--tx-1);
+  box-shadow:
+    0 2px 4px rgba(20, 26, 38, .05),
+    0 24px 60px -18px rgba(20, 26, 38, .42);
+}
+
+dialog.wg-dialog::backdrop {
+  background: rgba(24, 30, 42, .30);
+  backdrop-filter: blur(2px);
+}
+
+.wg-dialog-targets {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--tx-2);
+}
+.wg-dialog-targets ul {
+  margin: 6px 0 0 16px;
+  line-height: 1.6;
+}
+
+.wg-dialog-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-2);
+}
+.wg-dialog-opt strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.wg-dialog-opt span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--tx-3);
+}
+
+.wg-foot-note {
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--tx-3);
+  line-height: 1.65;
+}
+
+.wg-empty {
+  padding: 32px 20px;
+  text-align: center;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--tx-3);
+  font-size: 12.5px;
+}
+
+@media (max-width: 860px) {
+  .wg-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .wg-card-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wg-controls {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 560px) {
+  .wg-hero-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .wg-stat {
+    flex: 1;
+    min-width: 0;
+  }
+}

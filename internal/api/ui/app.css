@@ -273,22 +273,23 @@ input { user-select: text; }
   font-size: 22px; font-weight: 600; letter-spacing: -.3px;
   display: flex; align-items: center; gap: 9px;
 }
-/* 在线时状态字走渐变流动：青绿 → 蓝 → 紫 → 青绿，
-   一圈 9 秒，慢到不抢注意力，但一眼能看出"是活的"。
+/* 在线时状态字走一次轻量入场流光，随后停留在静态渐变，
+   避免无限修改 background-position 导致非合成重绘与持续 GPU 占用。
    离线保持纯深色，不用动效 —— 坏消息不该晃。 */
 .hero.is-online .hero-state {
   background: linear-gradient(100deg,
     #0b9e77 0%, #14b8a6 20%, #2563eb 44%, #7c5cff 64%, #0b9e77 100%);
   background-size: 260% 100%;
+  background-position: 0% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  animation: stateFlow 9s linear infinite;
+  animation: stateFlow 2.2s var(--ease) 1;
 }
 @keyframes stateFlow {
-  from { background-position: 0% 50%; }
-  to   { background-position: 260% 50%; }
+  from { background-position: 100% 50%; }
+  to   { background-position: 0% 50%; }
 }
 /* 系统设置里开了"减少动态效果"就别动 */
 @media (prefers-reduced-motion: reduce) {
@@ -352,10 +353,11 @@ input { user-select: text; }
 .ring-label[data-state="online"] {
   background: linear-gradient(90deg, #0b9e77, #14b8a6, #2563eb, #0b9e77);
   background-size: 220% 100%;
+  background-position: 0% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: ringTextFlow 2.8s linear infinite;
+  animation: ringTextFlow 1.6s var(--ease) 1;
 }
 .ring-label[data-state="offline"] { color: #b3373e; }
 .ring-label[data-state="working"] {
@@ -363,8 +365,8 @@ input { user-select: text; }
   animation: ringBreathe 1.4s ease-in-out infinite;
 }
 @keyframes ringTextFlow {
-  from { background-position: 0% 50%; }
-  to   { background-position: 220% 50%; }
+  from { background-position: 100% 50%; }
+  to   { background-position: 0% 50%; }
 }
 @keyframes ringBreathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) {

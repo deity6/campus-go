@@ -205,7 +205,7 @@ function renderName({ animate = false } = {}) {
     )
   ).join("");
   greet.innerHTML =
-    `${escapeHtml(greetingWord())}，<button type="button" class="name-privacy" ` +
+    `${escapeHtml(word)}，<button type="button" class="name-privacy" ` +
     `aria-label="切换姓名脱敏"><span class="name-text">${chars}</span>` +
     `<svg class="name-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">` +
     `<path d="M12 3.5 19 6v5.5c0 4.6-3 7.6-7 9-4-1.4-7-4.4-7-9V6l7-2.5Z" stroke-linejoin="round"/>` +
@@ -454,7 +454,7 @@ function toast(msg, kind = "") {
 
 /* ---------------- 视图切换 ---------------- */
 
-const views = ["overview", "schedule", "account", "settings", "logs"];
+const views = ["overview", "schedule", "account", "wakeguard", "settings", "logs"];
 let currentView = "overview";
 
 function switchView(name) {
@@ -467,7 +467,10 @@ function switchView(name) {
     const el = document.getElementById("view-" + v);
     if (el) el.classList.toggle("active", v === name);
   });
+  if (name === "overview") refreshGreetingIfNeeded();
+  if (name === "wakeguard" && window.WakeGuardPlugin) window.WakeGuardPlugin.onActivate();
   if (name === "logs") refreshLogs();
+  syncLogPolling();
   if (name === "schedule") requestAnimationFrame(layoutTimeline);
 }
 
@@ -574,6 +577,47 @@ function greetingWord() {
   return "晚上好";
 }
 
+function refreshGreetingIfNeeded() {
+  const greet = document.getElementById("heroGreet");
+  if (!greet || privacy.nameAnimating || nameEditing) return;
+  if (!(demoNameActive || privacy.customName || privacy.baseName)) return;
+  if (greet.dataset.greetWord !== greetingWord()) {
+    renderName();
+  }
+}
+
+const GREET_BOUNDARIES = [0, 6, 11, 14, 18];
+let greetTimer = null;
+
+function clearGreetingBoundary() {
+  if (greetTimer) {
+    clearTimeout(greetTimer);
+    greetTimer = null;
+  }
+}
+
+// 计算到下一个问候时段边界的毫秒数并设单次定时器，避免空转轮询
+function scheduleGreetingBoundary() {
+  clearGreetingBoundary();
+  if (appHidden) return;
+  const now = new Date();
+  const nextHour = GREET_BOUNDARIES.find((h) => h > now.getHours());
+  const target = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    nextHour !== undefined ? nextHour : 24,
+    0,
+    1,
+    0
+  );
+  const delay = Math.max(1000, target.getTime() - now.getTime());
+  greetTimer = setTimeout(() => {
+    refreshGreetingIfNeeded();
+    scheduleGreetingBoundary();
+  }, delay);
+}
+
 const ACCESS_ICONS = {
   wifi: '<path d="M4 9.5a11 11 0 0 1 16 0" stroke-linecap="round"/><path d="M6.6 12.4a7.4 7.4 0 0 1 10.8 0" stroke-linecap="round"/><path d="M9.2 15.2a3.8 3.8 0 0 1 5.6 0" stroke-linecap="round"/><circle cx="12" cy="18.2" r="1.1" fill="currentColor" stroke="none"/>',
   wired: '<path d="M8 7V5m8 2V5" stroke-linecap="round"/><rect x="4" y="7" width="16" height="7" rx="2.2"/><path d="M12 14v5" stroke-linecap="round"/>',
@@ -645,11 +689,7 @@ function renderState(s) {
       privacy.baseName = "";
       renderName();
     }
-    // 时间跨过早上/中午/下午/晚上/深夜边界时，状态没变也要刷新问候语。
-    // 轮询每 2 秒一次，最多晚 2 秒更新，不需要额外定时器。
-    if (greet.dataset.greetWord !== greetingWord()) {
-      renderName();
-    }
+    refreshGreetingIfNeeded();
   }
 
   // --- 使用引导 ---
@@ -755,8 +795,12 @@ function renderState(s) {
   if (cfg.watch_start_hour !== undefined && !scheduleDirty) {
     setSchedule(cfg.watch_start_hour, cfg.watch_end_hour, false);
   }
-  document.getElementById("inpCheckInterval").value = cfg.check_interval ?? 60;
-  document.getElementById("inpIdleInterval").value = cfg.idle_interval ?? 1800;
+  const ci = document.getElementById("inpCheckInterval");
+  const ii = document.getElementById("inpIdleInterval");
+  if (!intervalDirty) {
+    if (document.activeElement !== ci) ci.value = cfg.check_interval ?? 60;
+    if (document.activeElement !== ii) ii.value = cfg.idle_interval ?? 1800;
+  }
 
   // --- 重点时段 ---
   const iw = document.getElementById("intensiveWindow");
@@ -814,12 +858,36 @@ function escapeHtml(s) {
 /* ---------------- 轮询 ---------------- */
 
 let pollTimer = null;
+let logTimer = null;
 let appHidden = false;
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function stopLogPolling() {
+  if (logTimer) {
+    clearInterval(logTimer);
+    logTimer = null;
+  }
+}
+
+function syncLogPolling() {
+  stopLogPolling();
+  const chk = document.getElementById("chkAutoLog");
+  if (!appHidden && currentView === "logs" && chk && chk.checked) {
+    logTimer = setInterval(refreshLogs, 3000);
+  }
+}
 
 async function poll() {
   if (appHidden) return;
   try {
     const s = await api("/api/state");
+    if (appHidden) return;
     renderState(s);
     document.body.classList.remove("loading");
   } catch (e) {
@@ -829,19 +897,61 @@ async function poll() {
   }
 }
 
-// Go 侧在窗口缩到托盘/重新显示时调用。
-// 隐藏时暂停轮询和 CSS 动画，避免后台持续渲染。
+// 窗口显示、切回焦点或系统休眠唤醒时立即刷新问候语与状态
+window.onAppForeground = function () {
+  refreshGreetingIfNeeded();
+  if (!appHidden) {
+    scheduleGreetingBoundary();
+    poll();
+    if (currentView === "wakeguard" && window.WakeGuardPlugin) {
+      window.WakeGuardPlugin.onForeground();
+    }
+    if (currentView === "logs") {
+      const chk = document.getElementById("chkAutoLog");
+      if (chk && chk.checked) refreshLogs();
+    }
+  }
+};
+
+// Go 侧在窗口缩到托盘/重新显示/最小化时调用。
+// 隐藏时暂停全部轮询、边界定时器和 CSS 动画，避免后台持续渲染或唤醒进程。
 window.setAppHidden = function (hidden) {
   appHidden = !!hidden;
   document.documentElement.classList.toggle("app-hidden", appHidden);
-  if (!appHidden) poll();
+  if (appHidden) {
+    stopPolling();
+    stopLogPolling();
+    clearGreetingBoundary();
+    return;
+  }
+  refreshGreetingIfNeeded();
+  scheduleGreetingBoundary();
+  startPolling();
+  syncLogPolling();
+  if (currentView === "logs") {
+    const chk = document.getElementById("chkAutoLog");
+    if (chk && chk.checked) refreshLogs();
+  }
 };
 
 function startPolling() {
+  stopPolling();
+  if (appHidden) return;
   poll();
-  if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(poll, 2000);
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !appHidden) {
+    window.onAppForeground();
+  }
+});
+
+window.addEventListener("focus", () => {
+  if (!appHidden) {
+    window.onAppForeground();
+  }
+});
 
 /* ---------------- 动作 ---------------- */
 
@@ -852,15 +962,16 @@ const SPINNER_SVG =
 const minDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function busy(btn, on, label) {
-  const actionBtns = document.querySelectorAll(".actions .btn");
+  const inActions = !!btn.closest(".actions");
+  const targets = inActions ? document.querySelectorAll(".actions .btn") : [btn];
   if (on) {
     btn.dataset._old = btn.innerHTML;
-    actionBtns.forEach((b) => { b.disabled = true; });
+    targets.forEach((b) => { b.disabled = true; });
     btn.classList.add("is-loading");
     btn.innerHTML =
       `${SPINNER_SVG}<span>${escapeHtml(label || "处理中…")}</span>`;
   } else {
-    actionBtns.forEach((b) => { b.disabled = false; });
+    targets.forEach((b) => { b.disabled = false; });
     btn.classList.remove("is-loading");
     if (btn.dataset._old) btn.innerHTML = btn.dataset._old;
   }
@@ -979,6 +1090,14 @@ const tl = {
 };
 
 let scheduleDirty = false;
+let intervalDirty = false;
+
+document.getElementById("inpCheckInterval").addEventListener("input", () => {
+  intervalDirty = true;
+});
+document.getElementById("inpIdleInterval").addEventListener("input", () => {
+  intervalDirty = true;
+});
 
 function hourFromX(clientX) {
   const r = tl.el.getBoundingClientRect();
@@ -1156,6 +1275,7 @@ async function saveSchedule() {
       },
     });
     scheduleDirty = false;
+    intervalDirty = false;
     toast("已保存，立即生效", "ok");
     poll();
   } catch (e) {
@@ -1298,6 +1418,7 @@ document.getElementById("btnResetSchedule").addEventListener("click", () => {
   setSchedule(0, 8);
   document.getElementById("inpCheckInterval").value = 60;
   document.getElementById("inpIdleInterval").value = 1800;
+  intervalDirty = true;
   toast("已恢复默认值，记得点保存");
 });
 
@@ -1348,7 +1469,6 @@ document.getElementById("btnSaveAccount").addEventListener("click", async (e) =>
     msg.textContent = "请填写密码";
     return;
   }
-  if (!body.password) delete body.password;   // 留空 = 保持原密码
   busy(b, true, "保存中…");
   try {
     const r = await api("/api/account", { method: "POST", body });
@@ -1404,8 +1524,11 @@ async function loadAutostart() {
     const sw = document.getElementById("switchAutostart");
     sw.setAttribute("aria-checked", autostartOn ? "true" : "false");
     document.getElementById("autostartTarget").textContent =
-      autostartOn ? "已启用 · 登录 Windows 时自动运行"
-                  : "当前未启用，开机后需手动启动";
+      autostartOn
+        ? (r.mismatch
+            ? "已启用 · 但指向旧版本路径（关闭再开启可更新到当前版本）"
+            : "已启用 · 登录 Windows 时自动运行")
+        : "当前未启用，开机后需手动启动";
   } catch (e) {
     /* 忽略 */
   }
@@ -1442,11 +1565,10 @@ async function refreshLogs() {
 
 document.getElementById("btnRefreshLog").addEventListener("click", refreshLogs);
 
-setInterval(() => {
-  if (currentView === "logs" && document.getElementById("chkAutoLog").checked) {
-    refreshLogs();
-  }
-}, 3000);
+document.getElementById("chkAutoLog").addEventListener("change", (e) => {
+  syncLogPolling();
+  if (e.target.checked && currentView === "logs") refreshLogs();
+});
 
 /* ---------------- 启动 ---------------- */
 
@@ -1458,7 +1580,9 @@ window.addEventListener("resize", () => {
   const initial = location.hash.replace("#", "");
   if (views.includes(initial)) switchView(initial);
   await loadAutostart();
+  scheduleGreetingBoundary();
   startPolling();
+  syncLogPolling();
   setTimeout(() => {
     if (currentView === "schedule") renderTimeline();
   }, 300);

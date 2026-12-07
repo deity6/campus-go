@@ -19,7 +19,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -36,15 +39,29 @@ var uiFS embed.FS
 // Debug 返回平台信息，便于排查「在我这能跑」类问题。
 func Debug() string { return runtime.GOOS + "/" + runtime.GOARCH }
 
+// Plugin 表示可挂载到主应用 RPC 与前端视图的扩展模块。
+type Plugin interface {
+	Prefix() string
+	Call(method string, params map[string]any) (any, error)
+}
+
 // Service 承载所有可被界面调用的操作。
 type Service struct {
-	w     *watcher.Watcher
-	store *state.Store
+	w       *watcher.Watcher
+	store   *state.Store
+	plugins []Plugin
 }
 
 // New 创建服务。
 func New(w *watcher.Watcher, store *state.Store) *Service {
 	return &Service{w: w, store: store}
+}
+
+// RegisterPlugin 挂载一个功能插件。
+func (s *Service) RegisterPlugin(p Plugin) {
+	if p != nil {
+		s.plugins = append(s.plugins, p)
+	}
 }
 
 // Call 执行一次调用。返回的对象会被序列化后回给界面。
@@ -101,7 +118,12 @@ func (s *Service) Call(method string, params map[string]any) (any, error) {
 		if err != nil {
 			return map[string]any{"ok": false, "error": err.Error()}, nil
 		}
-		return map[string]any{"ok": true, "enabled": enabled, "target": target}, nil
+		return map[string]any{
+			"ok":       true,
+			"enabled":  enabled,
+			"target":   target,
+			"mismatch": autostartMismatch(enabled, target),
+		}, nil
 	case "autostart.set":
 		enable, _ := params["enable"].(bool)
 		if err := AutostartSet(enable); err != nil {
@@ -116,6 +138,11 @@ func (s *Service) Call(method string, params map[string]any) (any, error) {
 			return map[string]any{"ok": false, "error": err.Error()}, nil
 		}
 		return map[string]any{"ok": true}, nil
+	}
+	for _, p := range s.plugins {
+		if strings.HasPrefix(method, p.Prefix()) {
+			return p.Call(method, params)
+		}
 	}
 	return nil, fmt.Errorf("未知方法: %s", method)
 }
@@ -186,7 +213,7 @@ func (s *Service) saveConfig(params map[string]any) map[string]any {
 		cfg.CheckInterval = clampInt(v, 5, 3600)
 	}
 	if v, ok := toInt(params["idle_interval"]); ok {
-		cfg.IdleInterval = clampInt(v, 30, 7200)
+		cfg.IdleInterval = clampInt(v, 30, 86400)
 	}
 	if v, ok := toInt(params["suspect_interval"]); ok {
 		cfg.SuspectInterval = clampInt(v, 3, 300)
@@ -286,9 +313,37 @@ func (s *Service) RenderHTML() (string, error) {
 		return "", err
 	}
 
+	// 自动注入 ui/plugins 下的独立插件样式与脚本，保持宿主与插件解耦
+	var pluginCSS, pluginJS strings.Builder
+	if entries, rErr := fs.ReadDir(uiFS, "ui/plugins"); rErr == nil {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if !e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			b, err := read("plugins/" + name)
+			if err != nil {
+				continue
+			}
+			if strings.HasSuffix(name, ".css") {
+				pluginCSS.WriteString("\n/* plugin: ")
+				pluginCSS.WriteString(name)
+				pluginCSS.WriteString(" */\n")
+				pluginCSS.WriteString(b)
+			} else if strings.HasSuffix(name, ".js") {
+				pluginJS.WriteString("\n<script>\n")
+				pluginJS.WriteString(b)
+				pluginJS.WriteString("\n</script>")
+			}
+		}
+	}
+
 	html = strings.Replace(html,
 		`<link rel="stylesheet" href="/ui/app.css">`,
-		"<style>\n"+css+"\n</style>", 1)
+		"<style>\n"+css+pluginCSS.String()+"\n</style>", 1)
 
 	shim := `<script>
 (function () {
@@ -320,7 +375,7 @@ func (s *Service) RenderHTML() (string, error) {
 
 	html = strings.Replace(html,
 		`<script src="/ui/app.js"></script>`,
-		shim+"\n<script>\n"+js+"\n</script>", 1)
+		shim+"\n<script>\n"+js+"\n</script>"+pluginJS.String(), 1)
 
 	return html, nil
 }
@@ -355,6 +410,33 @@ func EncodeResponse(id int, payload any, callErr error) string {
 }
 
 // ---------------------------------------------------------------- 工具
+
+// autostartMismatch 判断已启用的开机自启项是否指向其他版本的 exe。
+func autostartMismatch(enabled bool, target string) bool {
+	if !enabled || strings.TrimSpace(target) == "" {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	exe, err = filepath.Abs(exe)
+	if err != nil {
+		return false
+	}
+	exe = filepath.Clean(exe)
+
+	t := strings.TrimSpace(target)
+	if strings.HasPrefix(t, `"`) {
+		if idx := strings.Index(t[1:], `"`); idx >= 0 {
+			t = t[1 : idx+1]
+		}
+	} else if idx := strings.Index(strings.ToLower(t), " --autostart"); idx >= 0 {
+		t = t[:idx]
+	}
+	t = filepath.Clean(strings.TrimSpace(t))
+	return !strings.EqualFold(exe, t)
+}
 
 func str(v any) string {
 	if s, ok := v.(string); ok {

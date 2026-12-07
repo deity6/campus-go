@@ -78,6 +78,7 @@ type Watcher struct {
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
+	wakeCh   chan struct{}
 	running  atomic.Bool
 
 	// 供 API 触发一次性动作时互斥，避免「手动认证」和「自动重连」同时发请求
@@ -91,6 +92,7 @@ func New(cfg config.Config, store *state.Store, notif Notifier) *Watcher {
 		store:  store,
 		notif:  notif,
 		stopCh: make(chan struct{}),
+		wakeCh: make(chan struct{}, 1),
 	}
 }
 
@@ -109,6 +111,13 @@ func (w *Watcher) UpdateConfig(cfg config.Config) {
 	w.mu.Lock()
 	w.cfg = cfg
 	w.mu.Unlock()
+	// 唤醒可能处于长休眠的检测循环，让新时段/检测频率立刻生效
+	if w.wakeCh != nil {
+		select {
+		case w.wakeCh <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // Start 启动守护循环（非阻塞）。
@@ -205,11 +214,25 @@ func (w *Watcher) run() {
 		}()
 
 		wait := w.interval(time.Now())
+		timer := time.NewTimer(wait)
 		select {
 		case <-w.stopCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
 			logx.Log(logx.Info, "守护已停止")
 			return
-		case <-time.After(wait):
+		case <-w.wakeCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
 		}
 	}
 }

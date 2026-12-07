@@ -67,9 +67,14 @@ type App struct {
 	statusTip string
 
 	// EvalAsync 通过 UI 线程队列执行脚本，避免后台 goroutine 直接触碰 COM。
-	evalCh chan string
+	evalCh   chan string
+	notifyCh chan trayNotify
 
 	menuCmd int
+}
+
+type trayNotify struct {
+	title, body string
 }
 
 // 菜单命令 ID
@@ -88,6 +93,8 @@ const (
 	wmApplyStatus = WM_APP + 3
 	wmShowFromAny = WM_APP + 4
 	wmEval        = WM_APP + 5
+	wmNotify      = WM_APP + 6
+	wmApplyTip    = WM_APP + 7
 )
 
 const windowClass = "CampusAutoLoginWnd"
@@ -119,7 +126,8 @@ func New(opts Options) *App {
 	a := &App{
 		opts:   opts,
 		status: StatusSuspend, statusTip: "正在启动…",
-		evalCh: make(chan string, 256),
+		evalCh:   make(chan string, 256),
+		notifyCh: make(chan trayNotify, 16),
 	}
 	a.pxW = scalei(opts.Width, scale)
 	a.pxH = scalei(opts.Height, scale)
@@ -210,59 +218,17 @@ func (a *App) Run() error {
 	// 结果标题栏一直没有最小化/最大化按钮。
 	a.isTool.Store(true)
 
-	// ---- WebView2 在隐藏状态下初始化（用户看不到任何过程）----
-	a.chromium = edge.NewChromium()
-	if a.opts.DataPath != "" {
-		a.chromium.DataPath = a.opts.DataPath
-	}
-	if !a.chromium.Embed(hwnd) {
-		// WebView2 运行时缺失是最常见的失败原因
-		procMessageBoxW.Call(hwnd,
-			uintptr(unsafe.Pointer(utf16Ptr(
-				"未检测到 WebView2 运行时，界面无法显示。\n\n"+
-					"Windows 11 与较新的 Windows 10 已自带；\n"+
-					"若缺失，请安装「Microsoft Edge WebView2 Runtime」后重试。\n\n"+
-					"（认证功能不受影响，程序仍在托盘运行）"))),
-			uintptr(unsafe.Pointer(utf16Ptr("校园网认证"))),
-			MB_OK|MB_ICONERROR)
-	} else {
-		if settings, err := a.chromium.GetSettings(); err == nil {
-			_ = settings.PutAreDefaultContextMenusEnabled(a.opts.Debug)
-			_ = settings.PutAreDevToolsEnabled(a.opts.Debug)
-			_ = settings.PutIsStatusBarEnabled(false)
-			_ = settings.PutAreBrowserAcceleratorKeysEnabled(a.opts.Debug)
-			_ = settings.PutIsZoomControlEnabled(a.opts.Debug)
-		}
-		if a.opts.OnMessage != nil {
-			a.chromium.MessageCallback = func(msg string) {
-				// 页面消息可能触发网络探测、登录、注销，不能占用 UI 线程；
-				// 否则点击动作时 WebView 会短暂进入“未响应”。
-				go func(msg string) {
-					if js := a.opts.OnMessage(msg); js != "" {
-						a.EvalAsync(js)
-					}
-				}(msg)
-			}
-		}
-		if a.opts.HTML != "" {
-			a.chromium.NavigateToString(a.opts.HTML)
-		}
-		// 关键：窗口是隐藏创建的，WM_SIZE 在 Embed 之前就发过了，
-		// 控制器不会自己拿到尺寸。不主动 Resize 一次，界面会是全白。
-		a.chromium.Resize()
-	}
-
 	// ---- 托盘 ----
+	// 开机自启时延后创建 WebView2：不在后台预热浏览器进程，
+	// 真正打开界面时再按需创建，平时零 GPU / 零 WebView2 内存占用。
 	createdMsg, _, _ := procRegisterWindowMsgW.Call(
 		uintptr(unsafe.Pointer(utf16Ptr("TaskbarCreated"))))
 	a.taskbarCreatedMsg = uint32(createdMsg)
 	a.addTray()
 
 	if !a.opts.StartHidden {
+		a.ensureWebView()
 		a.Show()
-	} else if a.chromium != nil {
-		// 开机自启时直接停在托盘：别让 WebView2 在屏幕外继续渲染。
-		a.chromium.Hide()
 	}
 
 	// ---- 消息循环 ----
@@ -299,6 +265,58 @@ func (a *App) centerPos() (int, int) {
 	return x, y
 }
 
+// ensureWebView 按需在 UI 线程初始化 WebView2；已就绪则直接返回 true。
+func (a *App) ensureWebView() bool {
+	if a.chromium != nil {
+		return true
+	}
+	if a.hwnd == 0 {
+		return false
+	}
+
+	c := edge.NewChromium()
+	if a.opts.DataPath != "" {
+		c.DataPath = a.opts.DataPath
+	}
+	if !c.Embed(a.hwnd) {
+		// WebView2 运行时缺失是最常见的失败原因
+		procMessageBoxW.Call(a.hwnd,
+			uintptr(unsafe.Pointer(utf16Ptr(
+				"未检测到 WebView2 运行时，界面无法显示。\n\n"+
+					"Windows 11 与较新的 Windows 10 已自带；\n"+
+					"若缺失，请安装「Microsoft Edge WebView2 Runtime」后重试。\n\n"+
+					"（认证功能不受影响，程序仍在托盘运行）"))),
+			uintptr(unsafe.Pointer(utf16Ptr("校园网认证"))),
+			MB_OK|MB_ICONERROR)
+		return false
+	}
+
+	a.chromium = c
+	if settings, err := a.chromium.GetSettings(); err == nil {
+		_ = settings.PutAreDefaultContextMenusEnabled(a.opts.Debug)
+		_ = settings.PutAreDevToolsEnabled(a.opts.Debug)
+		_ = settings.PutIsStatusBarEnabled(false)
+		_ = settings.PutAreBrowserAcceleratorKeysEnabled(a.opts.Debug)
+		_ = settings.PutIsZoomControlEnabled(a.opts.Debug)
+	}
+	if a.opts.OnMessage != nil {
+		a.chromium.MessageCallback = func(msg string) {
+			// 页面消息可能触发网络探测、登录、注销，不能占用 UI 线程；
+			// 否则点击动作时 WebView 会短暂进入“未响应”。
+			go func(msg string) {
+				if js := a.opts.OnMessage(msg); js != "" {
+					a.EvalAsync(js)
+				}
+			}(msg)
+		}
+	}
+	if a.opts.HTML != "" {
+		a.chromium.NavigateToString(a.opts.HTML)
+	}
+	a.chromium.Resize()
+	return true
+}
+
 // Show 显示并置前窗口。可从任意 goroutine 调用。
 func (a *App) Show() {
 	if a.hwnd == 0 {
@@ -311,16 +329,11 @@ func (a *App) doShow() {
 	if a.hwnd == 0 {
 		return
 	}
-	// 先把 WebView2 恢复成可见，再挪回屏幕，避免露白。
-	if a.chromium != nil {
-		a.chromium.Show()
-		a.chromium.Eval("window.setAppHidden && window.setAppHidden(false)")
-	}
 	// 切回普通窗口：工具窗（WS_EX_TOOLWINDOW）只有关闭按钮、没有最小化/最大化，
 	// 但预热时又必须用它把窗口藏出任务栏。所以按需切换。
 	a.setToolWindow(false)
 
-	// 从屏幕外挪回正常位置并置前
+	// 从屏幕外挪回正常位置并置前（窗口底色画刷与页面一致，避免露白）
 	procSetWindowPos.Call(a.hwnd, HWND_TOP,
 		uintptr(a.normalX), uintptr(a.normalY),
 		uintptr(a.pxW), uintptr(a.pxH),
@@ -328,9 +341,13 @@ func (a *App) doShow() {
 	procShowWindow.Call(a.hwnd, SW_SHOWNORMAL)
 	procSetForegroundWindow.Call(a.hwnd)
 	procUpdateWindow.Call(a.hwnd)
-	// 尺寸变化不一定触发 WM_SIZE（窗口一直可见），补一次布局
-	if a.chromium != nil {
+
+	if a.chromium == nil {
+		a.ensureWebView()
+	} else {
+		a.chromium.Show()
 		a.chromium.Resize()
+		a.chromium.Eval("window.setAppHidden && window.setAppHidden(false)")
 	}
 	a.visible.Store(true)
 }
@@ -343,13 +360,13 @@ func (a *App) doHide() {
 	if a.hwnd == 0 {
 		return
 	}
-	off := offscreenPos()
-	procSetWindowPos.Call(a.hwnd, 0, off, off, 0, 0,
-		SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
 	if a.chromium != nil {
 		a.chromium.Eval("window.setAppHidden && window.setAppHidden(true)")
 		a.chromium.Hide()
 	}
+	off := offscreenPos()
+	procSetWindowPos.Call(a.hwnd, 0, off, off, 0, 0,
+		SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE)
 	// 藏起来时切回工具窗，避免任务栏留一个空按钮
 	a.setToolWindow(true)
 	a.visible.Store(false)
@@ -508,7 +525,7 @@ func (a *App) SetStatus(s Status, tip string) {
 		// 让 wndproc 在 UI 线程上换图标
 		procPostMessageW.Call(a.hwnd, wmApplyStatus, 0, 0)
 	} else if a.hwnd != 0 {
-		a.applyTipOnly()
+		procPostMessageW.Call(a.hwnd, wmApplyTip, 0, 0)
 	}
 }
 
@@ -517,6 +534,7 @@ func (a *App) applyTipOnly() {
 		return
 	}
 	utf16Into(a.nid.SzTip[:], a.tipText())
+	a.nid.UFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
 	procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&a.nid)))
 }
 
@@ -534,22 +552,51 @@ func (a *App) applyStatus() {
 		}
 	}
 	utf16Into(a.nid.SzTip[:], a.tipText())
-	a.nid.UFlags |= NIF_ICON | NIF_TIP
+	a.nid.UFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP
 	procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&a.nid)))
 }
 
-// Notify 弹一个气泡通知。
+// Notify 弹一个气泡通知。可从任意 goroutine 调用。
 func (a *App) Notify(title, body string) {
+	if a == nil || a.hwnd == 0 || a.notifyCh == nil {
+		return
+	}
+	item := trayNotify{title: title, body: body}
+	select {
+	case a.notifyCh <- item:
+		procPostMessageW.Call(a.hwnd, uintptr(wmNotify), 0, 0)
+	default:
+		select {
+		case <-a.notifyCh:
+		default:
+		}
+		select {
+		case a.notifyCh <- item:
+			procPostMessageW.Call(a.hwnd, uintptr(wmNotify), 0, 0)
+		default:
+		}
+	}
+}
+
+func (a *App) doNotify(title, body string) {
 	if a.hwnd == 0 || a.nid.CbSize == 0 {
 		return
 	}
-	utf16Into(a.nid.SzInfoTitle[:], title)
-	utf16Into(a.nid.SzInfo[:], body)
-	a.nid.DwInfoFlags = NIIF_INFO
-	if r, _, _ := procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&a.nid))); r == 0 {
+	// 复制一份临时结构体仅附带 NIF_INFO，避免污染常驻 a.nid 导致后续改提示重复弹窗
+	nid := a.nid
+	nid.UFlags = NIF_INFO
+	nid.DwInfoFlags = NIIF_INFO
+	utf16Into(nid.SzInfoTitle[:], title)
+	utf16Into(nid.SzInfo[:], body)
+	if r, _, _ := procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&nid))); r == 0 {
 		// 托盘还没准备好（例如 Explorer 刚重启），补一次
 		procShellNotifyIconW.Call(NIM_ADD, uintptr(unsafe.Pointer(&a.nid)))
-		procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&a.nid)))
+		nid = a.nid
+		nid.UFlags = NIF_INFO
+		nid.DwInfoFlags = NIIF_INFO
+		utf16Into(nid.SzInfoTitle[:], title)
+		utf16Into(nid.SzInfo[:], body)
+		procShellNotifyIconW.Call(NIM_MODIFY, uintptr(unsafe.Pointer(&nid)))
 	}
 }
 
@@ -696,15 +743,31 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		a.applyStatus()
 		return 0
 
-	case wmEval:
-		select {
-		case js := <-a.evalCh:
-			if a.chromium != nil {
-				a.chromium.Eval(js)
-			}
-		default:
-		}
+	case wmApplyTip:
+		a.applyTipOnly()
 		return 0
+
+	case wmNotify:
+		for {
+			select {
+			case n := <-a.notifyCh:
+				a.doNotify(n.title, n.body)
+			default:
+				return 0
+			}
+		}
+
+	case wmEval:
+		for {
+			select {
+			case js := <-a.evalCh:
+				if a.chromium != nil {
+					a.chromium.Eval(js)
+				}
+			default:
+				return 0
+			}
+		}
 
 	case WM_CLOSE:
 		// 关闭窗口 = 隐藏到托盘，认证继续跑
@@ -721,9 +784,30 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 
 	case WM_SIZE:
 		if a.chromium != nil {
-			a.chromium.Resize()
+			if wparam == SIZE_MINIMIZED {
+				a.chromium.Eval("window.setAppHidden && window.setAppHidden(true)")
+			} else {
+				a.chromium.Resize()
+				if a.visible.Load() {
+					a.chromium.Eval("window.setAppHidden && window.setAppHidden(false)")
+				}
+			}
 		}
 		return 0
+
+	case WM_ACTIVATE:
+		if (wparam&0xFFFF) != WA_INACTIVE && a.visible.Load() && a.chromium != nil {
+			a.chromium.Eval("window.onAppForeground && window.onAppForeground()")
+		}
+		r, _, _ := procDefWindowProcW.Call(hwnd, msg, wparam, lparam)
+		return r
+
+	case WM_POWERBROADCAST:
+		if (wparam == PBT_APMRESUMEAUTOMATIC || wparam == PBT_APMRESUMESUSPEND) && a.visible.Load() && a.chromium != nil {
+			a.chromium.Eval("window.onAppForeground && window.onAppForeground()")
+		}
+		r, _, _ := procDefWindowProcW.Call(hwnd, msg, wparam, lparam)
+		return r
 
 	case WM_GETMINMAXINFO:
 		mmi := (*minMaxInfo)(unsafe.Pointer(lparam))

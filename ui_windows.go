@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"campusautologin/internal/api"
@@ -25,16 +26,26 @@ type uiOptions struct {
 	Watcher     *watcher.Watcher
 	Store       *state.Store
 	Service     *api.Service
+	App         *uiApp
 	onQuit      func()
 }
 
 type uiApp struct {
-	app *winapp.App
+	app atomic.Pointer[winapp.App]
+}
+
+func (u *uiApp) set(app *winapp.App) {
+	if u != nil {
+		u.app.Store(app)
+	}
 }
 
 func (u *uiApp) notify(title, body string) {
-	if u.app != nil {
-		u.app.Notify(title, body)
+	if u == nil {
+		return
+	}
+	if app := u.app.Load(); app != nil {
+		app.Notify(title, body)
 	}
 }
 
@@ -60,8 +71,6 @@ func handledByExisting() bool {
 }
 
 func runUI(o uiOptions) error {
-	u := &uiApp{}
-
 	// 界面里「打开自助服务」这类动作交给系统浏览器
 	api.SetOpener(winapp.ShellOpen)
 
@@ -117,7 +126,7 @@ func runUI(o uiOptions) error {
 		},
 	})
 
-	u.app = app
+	o.App.set(app)
 
 	go syncTray(app, o.Store)
 

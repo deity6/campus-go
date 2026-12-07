@@ -148,17 +148,19 @@ type notifyIconData struct {
 
 const (
 	// 窗口消息
-	WM_DESTROY       = 0x0002
-	WM_CLOSE         = 0x0010
-	WM_PAINT         = 0x000F
-	WM_SIZE          = 0x0005
-	WM_COMMAND       = 0x0111
-	WM_TIMER         = 0x0113
-	WM_GETMINMAXINFO = 0x0024
-	WM_SETICON       = 0x0080
-	WM_DPICHANGED    = 0x02E0
-	WM_NULL          = 0x0000
-	WM_APP           = 0x8000
+	WM_DESTROY        = 0x0002
+	WM_SIZE           = 0x0005
+	WM_ACTIVATE       = 0x0006
+	WM_CLOSE          = 0x0010
+	WM_PAINT          = 0x000F
+	WM_COMMAND        = 0x0111
+	WM_TIMER          = 0x0113
+	WM_GETMINMAXINFO  = 0x0024
+	WM_SETICON        = 0x0080
+	WM_POWERBROADCAST = 0x0218
+	WM_DPICHANGED     = 0x02E0
+	WM_NULL           = 0x0000
+	WM_APP            = 0x8000
 
 	// 托盘回调
 	WM_TRAYICON = WM_APP + 1
@@ -187,6 +189,12 @@ const (
 	SW_SHOWNORMAL = 1
 	SW_SHOW       = 5
 	SW_RESTORE    = 9
+
+	// WM_ACTIVATE / WM_SIZE / WM_POWERBROADCAST 参数
+	WA_INACTIVE            = 0
+	SIZE_MINIMIZED         = 1
+	PBT_APMRESUMESUSPEND   = 0x0007
+	PBT_APMRESUMEAUTOMATIC = 0x0012
 
 	// SetWindowPos
 	HWND_TOP         = 0

@@ -185,7 +185,7 @@ func Tail(n int) []string {
 	if end > 0 && data[end-1] == '\n' {
 		end--
 	}
-	start := end
+	start := 0
 	count := 0
 	for i := end - 1; i >= 0; i-- {
 		if data[i] == '\n' {
@@ -194,10 +194,9 @@ func Tail(n int) []string {
 				start = i + 1
 				break
 			}
-			start = i + 1
 		}
 	}
-	seg := string(data[start:])
+	seg := string(data[start:end])
 	if seg == "" {
 		return nil
 	}

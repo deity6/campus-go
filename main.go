@@ -20,16 +20,19 @@ import (
 	"campusautologin/internal/api"
 	"campusautologin/internal/config"
 	"campusautologin/internal/logx"
+	"campusautologin/internal/plugins/wakeguard"
 	"campusautologin/internal/state"
 	"campusautologin/internal/version"
 	"campusautologin/internal/watcher"
 )
 
 var (
-	flagAutostart = flag.Bool("autostart", false, "以开机自启方式运行（不显示窗口）")
-	flagDebug     = flag.Bool("debug", false, "开启开发者工具与右键菜单")
-	flagVersion   = flag.Bool("version", false, "显示版本号后退出")
-	flagHeadless  = flag.Bool("headless", false, "不创建窗口，仅后台守护")
+	flagAutostart     = flag.Bool("autostart", false, "以开机自启方式运行（不显示窗口）")
+	flagDebug         = flag.Bool("debug", false, "开启开发者工具与右键菜单")
+	flagVersion       = flag.Bool("version", false, "显示版本号后退出")
+	flagHeadless      = flag.Bool("headless", false, "不创建窗口，仅后台守护")
+	flagWakeSetFile   = flag.String("wake-set-file", "", "内部使用：提权执行设备唤醒设置任务")
+	flagWakeGuardFile = flag.String("wake-guard-file", "", "内部使用：息屏防误触无窗守护任务")
 )
 
 // baseDir 返回「配置与日志应该放在哪」。
@@ -59,6 +62,14 @@ func baseDir() string {
 func main() {
 	flag.Parse()
 
+	// 提权/息屏护卫子任务模式：不触碰主实例单实例锁与日志
+	if *flagWakeSetFile != "" {
+		os.Exit(wakeguard.RunWakeSetFile(*flagWakeSetFile))
+	}
+	if *flagWakeGuardFile != "" {
+		os.Exit(wakeguard.RunWakeGuardFile(*flagWakeGuardFile))
+	}
+
 	if *flagVersion {
 		fmt.Printf("校园网自动认证 v%s (%s)\n", version.Number(), api.Debug())
 		return
@@ -86,14 +97,14 @@ func main() {
 
 	store := state.New()
 
-	var app *uiApp
+	app := &uiApp{}
 	w := watcher.New(cfg, store, notifierFunc(func(title, body string) {
-		if app != nil {
-			app.notify(title, body)
-		}
+		app.notify(title, body)
 	}))
 
 	svc := api.New(w, store)
+	// 注册功能插件（与校园网核心业务解耦，便于后续独立拆项）
+	svc.RegisterPlugin(wakeguard.New(dir))
 
 	w.Start()
 	store.SetNetwork("", cfg.InWatchWindow(time.Now().Hour()), cfg.Complete(), "")
@@ -120,6 +131,7 @@ func main() {
 		Watcher:     w,
 		Store:       store,
 		Service:     svc,
+		App:         app,
 		onQuit: func() {
 			w.Stop()
 			logx.Log(logx.Info, "===== 已退出 =====")

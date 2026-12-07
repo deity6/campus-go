@@ -1,12 +1,17 @@
 # 构建产物
+build/
 dist/
 *.exe
 *.syso
+*.tmp
 _testrun/
 _va/
 
-# 本地状态（含明文密码，绝不入库）
+# 本地状态（含明文密码与本机设备偏好，绝不入库）
 config.json
 runtime.json
+wakeguard.json
+wakeguard_guard.json
+wakeguard_cancel.flag
 autologin.log
 autologin.log.1
